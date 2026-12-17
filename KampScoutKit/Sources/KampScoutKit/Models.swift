@@ -10,6 +10,7 @@ public struct Facility: Identifiable, Hashable, Equatable, Sendable {
     public let latitude: Double?
     public let longitude: Double?
     public let descriptionHTML: String
+    public let directionsHTML: String
     public let reservable: Bool
     public let primaryImageURL: URL?
 
@@ -35,6 +36,7 @@ public struct Facility: Identifiable, Hashable, Equatable, Sendable {
         latitude: Double?,
         longitude: Double?,
         descriptionHTML: String,
+        directionsHTML: String = "",
         reservable: Bool,
         primaryImageURL: URL?
     ) {
@@ -46,6 +48,7 @@ public struct Facility: Identifiable, Hashable, Equatable, Sendable {
         self.latitude = latitude
         self.longitude = longitude
         self.descriptionHTML = descriptionHTML
+        self.directionsHTML = directionsHTML
         self.reservable = reservable
         self.primaryImageURL = primaryImageURL
     }
@@ -61,6 +64,7 @@ extension Facility: Decodable {
         case latitude = "FacilityLatitude"
         case longitude = "FacilityLongitude"
         case descriptionHTML = "FacilityDescription"
+        case directionsHTML = "FacilityDirections"
         case reservable = "Reservable"
         case media = "MEDIA"
     }
@@ -85,6 +89,7 @@ extension Facility: Decodable {
         latitude = try container.decodeIfPresent(Double.self, forKey: .latitude)
         longitude = try container.decodeIfPresent(Double.self, forKey: .longitude)
         descriptionHTML = try container.decodeIfPresent(String.self, forKey: .descriptionHTML) ?? ""
+        directionsHTML = try container.decodeIfPresent(String.self, forKey: .directionsHTML) ?? ""
         reservable = try container.decodeIfPresent(FlexibleBool.self, forKey: .reservable)?.value ?? false
         let media = try container.decodeIfPresent([MediaItem].self, forKey: .media) ?? []
         let chosen = media.first { $0.isPrimary == true } ?? media.first
@@ -96,13 +101,61 @@ extension Facility: Decodable {
     }
 }
 
+/// A labeled fact on a campsite, such as "Max Num of People".
+public struct CampsiteAttribute: Equatable, Hashable, Sendable {
+    public let name: String
+    public let value: String
+
+    public init(name: String, value: String) {
+        self.name = name
+        self.value = value
+    }
+}
+
+/// Equipment Recreation.gov allows on a site.
+public struct PermittedEquipment: Equatable, Hashable, Sendable {
+    public let name: String
+    public let maxLength: Int
+
+    public init(name: String, maxLength: Int) {
+        self.name = name
+        self.maxLength = maxLength
+    }
+
+    /// Title-cased name, with a length when Recreation.gov provided one.
+    public var label: String {
+        let title = DisplayText.titleCase(name)
+        guard maxLength > 0 else {
+            return title
+        }
+        return "\(title) (max \(maxLength) ft)"
+    }
+}
+
+/// One photo attached to a campsite.
+public struct CampsiteImage: Equatable, Hashable, Sendable {
+    public let url: URL
+    public let title: String
+    public let isPrimary: Bool
+
+    public init(url: URL, title: String, isPrimary: Bool) {
+        self.url = url
+        self.title = title
+        self.isPrimary = isPrimary
+    }
+}
+
 /// One campsite inside a facility, from `GET /api/facilities/:id/campsites`.
-public struct Campsite: Identifiable, Equatable, Sendable {
+public struct Campsite: Identifiable, Equatable, Hashable, Sendable {
     public let id: String
     public let name: String
     public let loop: String?
     public let facilityID: String?
     public let reservable: Bool
+    public let type: String
+    public let attributes: [CampsiteAttribute]
+    public let permittedEquipment: [PermittedEquipment]
+    public let images: [CampsiteImage]
 
     /// Recreation.gov placeholder rows the website also hides.
     public var isDisplayable: Bool {
@@ -114,13 +167,21 @@ public struct Campsite: Identifiable, Equatable, Sendable {
         name: String,
         loop: String?,
         facilityID: String?,
-        reservable: Bool
+        reservable: Bool,
+        type: String = "",
+        attributes: [CampsiteAttribute] = [],
+        permittedEquipment: [PermittedEquipment] = [],
+        images: [CampsiteImage] = []
     ) {
         self.id = id
         self.name = name
         self.loop = loop
         self.facilityID = facilityID
         self.reservable = reservable
+        self.type = type
+        self.attributes = attributes
+        self.permittedEquipment = permittedEquipment
+        self.images = images
     }
 
     /// "Site 12 - Loop A" when a loop name is present.
@@ -129,6 +190,26 @@ public struct Campsite: Identifiable, Equatable, Sendable {
             return name
         }
         return "\(name) - \(loop)"
+    }
+
+    /// Type and reservable state, matching the website's campsite card subtitle.
+    public var detailSubtitle: String {
+        let reservableLabel = reservable ? "Reservable" : "Not reservable"
+        let typeLabel = DisplayText.titleCase(type)
+        guard !typeLabel.isEmpty else {
+            return reservableLabel
+        }
+        return "\(typeLabel) · \(reservableLabel)"
+    }
+
+    /// Photos with the primary image first.
+    public var gallery: [CampsiteImage] {
+        images.sorted { lhs, rhs in
+            if lhs.isPrimary == rhs.isPrimary {
+                return lhs.title < rhs.title
+            }
+            return lhs.isPrimary && !rhs.isPrimary
+        }
     }
 }
 
@@ -139,6 +220,10 @@ extension Campsite: Decodable {
         case loop = "Loop"
         case facilityID = "FacilityID"
         case reservable = "CampsiteReservable"
+        case type = "CampsiteType"
+        case attributes = "ATTRIBUTES"
+        case permittedEquipment = "PERMITTEDEQUIPMENT"
+        case images = "ENTITYMEDIA"
     }
 
     public init(from decoder: Decoder) throws {
@@ -153,6 +238,66 @@ extension Campsite: Decodable {
         }
         facilityID = try container.decodeIfPresent(FlexibleID.self, forKey: .facilityID)?.value
         reservable = try container.decodeIfPresent(FlexibleBool.self, forKey: .reservable)?.value ?? false
+        type = try container.decodeIfPresent(String.self, forKey: .type) ?? ""
+        attributes = try container.decodeIfPresent([AttributeItem].self, forKey: .attributes)?
+            .compactMap(\.attribute) ?? []
+        permittedEquipment = try container.decodeIfPresent([EquipmentItem].self, forKey: .permittedEquipment)?
+            .compactMap(\.equipment) ?? []
+        images = try container.decodeIfPresent([ImageItem].self, forKey: .images)?
+            .compactMap(\.image) ?? []
+    }
+
+    private struct AttributeItem: Decodable {
+        let name: String?
+        let value: String?
+
+        enum CodingKeys: String, CodingKey {
+            case name = "AttributeName"
+            case value = "AttributeValue"
+        }
+
+        var attribute: CampsiteAttribute? {
+            guard let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            return CampsiteAttribute(name: name, value: value ?? "")
+        }
+    }
+
+    private struct EquipmentItem: Decodable {
+        let name: String?
+        let maxLength: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case name = "EquipmentName"
+            case maxLength = "MaxLength"
+        }
+
+        var equipment: PermittedEquipment? {
+            guard let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            return PermittedEquipment(name: name, maxLength: maxLength ?? 0)
+        }
+    }
+
+    private struct ImageItem: Decodable {
+        let url: String?
+        let title: String?
+        let isPrimary: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case url = "URL"
+            case title = "Title"
+            case isPrimary = "IsPrimary"
+        }
+
+        var image: CampsiteImage? {
+            guard let url, let parsed = URL(string: url), !url.isEmpty else {
+                return nil
+            }
+            return CampsiteImage(url: parsed, title: title ?? "", isPrimary: isPrimary ?? false)
+        }
     }
 }
 

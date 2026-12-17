@@ -103,6 +103,90 @@ final class KampScoutKitTests: XCTestCase {
         XCTAssertEqual(campsites[1].facilityID, "232466")
     }
 
+    func testPlainTextBreaksBeforeHeadings() {
+        let text = HTMLText.plainText(from: "food.<h3>Natural Features</h3><p>Next paragraph</p>")
+        XCTAssertFalse(text.contains("food.Natural"))
+        XCTAssertTrue(text.contains("Natural Features"))
+        XCTAssertTrue(text.contains("Next paragraph"))
+        XCTAssertFalse(text.contains("<h3>"))
+    }
+
+    func testDecodesCampsiteDetailsAndAvailability() throws {
+        let campsiteJSON = Data(
+            """
+            {"CampsiteID":"2714","CampsiteName":"D016","Loop":"D","CampsiteReservable":true,"CampsiteType":"STANDARD NONELECTRIC","FacilityID":232466,
+             "ATTRIBUTES":[{"AttributeName":"Max Num of People","AttributeValue":"6"}],
+             "PERMITTEDEQUIPMENT":[{"EquipmentName":"CARAVAN/CAMPER VAN","MaxLength":20}],
+             "ENTITYMEDIA":[{"URL":"https://cdn.recreation.gov/public/site.webp","Title":"Drive Way","IsPrimary":true}]}
+            """.utf8
+        )
+        let campsite = try JSONDecoder().decode(Campsite.self, from: campsiteJSON)
+        XCTAssertEqual(campsite.detailSubtitle, "Standard Nonelectric · Reservable")
+        XCTAssertEqual(campsite.attributes.first?.value, "6")
+        XCTAssertEqual(campsite.permittedEquipment.first?.label, "Caravan/Camper Van (max 20 ft)")
+        XCTAssertEqual(campsite.gallery.first?.title, "Drive Way")
+
+        let availabilityJSON = Data(
+            """
+            {"availability":{"availabilities":{
+              "2027-06-04T00:00:00Z":"Open",
+              "2027-06-05T00:00:00Z":"Reserved",
+              "2027-06-06T00:00:00Z":"NYR",
+              "2027-06-07T00:00:00Z":"Checkout"
+            }}}
+            """.utf8
+        )
+        let availability = try JSONDecoder().decode(CampsiteAvailability.self, from: availabilityJSON)
+        let juneFourth = try XCTUnwrap(CalendarDay.parse(availabilityKey: "2027-06-04T00:00:00Z"))
+        XCTAssertEqual(juneFourth, CalendarDay(year: 2027, month: 6, day: 4))
+        XCTAssertEqual(availability.days[juneFourth], "Open")
+        XCTAssertFalse(SiteAvailability.category(for: "Open").isAlertable)
+        XCTAssertTrue(SiteAvailability.category(for: "Reserved").isAlertable)
+        XCTAssertTrue(SiteAvailability.category(for: "NYR").isAlertable)
+        XCTAssertTrue(SiteAvailability.category(for: "Checkout").isAlertable)
+        let month = try XCTUnwrap(availability.months().first)
+        XCTAssertEqual(month.title, "June 2027")
+        XCTAssertEqual(month.status(on: 5), "Reserved")
+        XCTAssertEqual(month.dayCount, 30)
+    }
+
+    func testCreateAvailabilityAlertPostsTheWebsitePayload() throws {
+        let alert = AvailabilityAlert(
+            name: "Ada",
+            email: "ada@example.com",
+            campsiteID: "2714",
+            campsiteName: "COUGAR ROCK CAMPGROUND",
+            facilityID: "232466",
+            campsiteNumber: "D016",
+            startDate: "2027-06-05",
+            endDate: "2027-06-06"
+        )
+        struct AlertBody: Decodable {
+            let emailAddress: String
+            let campsiteID: String
+            let facilityID: String
+            let startDate: String
+            let monitoringActive: Bool
+            let attemptsMade: Int
+
+            enum CodingKeys: String, CodingKey {
+                case emailAddress = "email_address"
+                case campsiteID = "campsite_id"
+                case facilityID = "facility_id"
+                case startDate = "reservation_start_date"
+                case monitoringActive = "monitoring_active"
+                case attemptsMade = "attempts_made"
+            }
+        }
+        let body = try JSONDecoder().decode(AlertBody.self, from: alert.jsonBody())
+        XCTAssertEqual(body.emailAddress, "ada@example.com")
+        XCTAssertEqual(body.campsiteID, "2714")
+        XCTAssertEqual(body.facilityID, "232466")
+        XCTAssertEqual(body.startDate, "2027-06-05")
+        XCTAssertEqual(body.monitoringActive, true)
+        XCTAssertEqual(body.attemptsMade, 0)
+    }
+
     func testRejectsBaseURLWithoutAHost() {
         XCTAssertNil(KampScoutClient.makeBaseURL(from: "not a url"))
         XCTAssertNil(KampScoutClient.makeBaseURL(from: "ftp://api.kampscout.com/api"))
