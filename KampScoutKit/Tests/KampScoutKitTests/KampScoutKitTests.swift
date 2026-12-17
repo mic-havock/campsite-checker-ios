@@ -187,6 +187,163 @@ final class KampScoutKitTests: XCTestCase {
         XCTAssertEqual(body.attemptsMade, 0)
     }
 
+    func testDecodesCampgroundMonthPlacesPermitsAndSavedAlerts() async throws {
+        let monthJSON = Data(
+            """
+            {"campsites":{
+              "9":{"campsite_id":"9","site":"A01","loop":"A","availabilities":{"2027-07-01T00:00:00Z":"Open","2027-07-02T00:00:00Z":"NYR"}},
+              "10":{"campsite_id":10,"site":"B02","loop":"B","availabilities":{"2027-07-01T00:00:00Z":"Not Reservable","2027-07-02T00:00:00Z":"NYR"}}
+            }}
+            """.utf8
+        )
+        let month = try JSONDecoder().decode(CampgroundMonth.self, from: monthJSON)
+        XCTAssertEqual(month.dates, ["2027-07-01", "2027-07-02"])
+        XCTAssertFalse(month.isFirstComeFirstServed)
+        let closed = try XCTUnwrap(month.sites.first { $0.id == "10" })
+        XCTAssertTrue(closed.isEntirelyNotReservable(on: month.dates))
+        let open = try XCTUnwrap(month.sites.first { $0.id == "9" })
+        XCTAssertFalse(open.isEntirelyNotReservable(on: month.dates))
+        XCTAssertEqual(CampgroundMonth.monthStartISO(year: 2027, month: 7), "2027-07-01T00:00:00.000Z")
+
+        let campsiteJSON = Data(
+            """
+            {"CampsiteID":"2714","CampsiteName":"D016","CampsiteLatitude":"46.7672222","CampsiteLongitude":-121.7944444}
+            """.utf8
+        )
+        let campsite = try JSONDecoder().decode(Campsite.self, from: campsiteJSON)
+        XCTAssertEqual(campsite.latitude ?? 0, 46.7672222, accuracy: 0.0000001)
+        XCTAssertEqual(campsite.longitude ?? 0, -121.7944444, accuracy: 0.0000001)
+
+        let placeJSON = Data(
+            """
+            [{"display_name":"Ashford, Washington","lat":"46.75","lon":"-122.01","address":{"state":"Washington","ISO3166-2-lvl4":"US-WA"}}]
+            """.utf8
+        )
+        let alertsJSON = Data(
+            """
+            {"reservations":[{"id":4,"campsite_name":"Cougar Rock","campsite_number":"D016","campsite_id":2714,"facility_id":"232466","reservation_start_date":"2027-06-05T00:00:00.000Z","reservation_end_date":"2027-06-06","monitoring_active":1,"user_deleted":0}]}
+            """.utf8
+        )
+        let statsJSON = Data(
+            """
+            {"stats":{"totalReservations":2,"activeMonitoring":1.0,"successfulNotifications":"3","totalAttempts":null}}
+            """.utf8
+        )
+        let catalogJSON = Data(
+            """
+            [{"id":"4675317","name":"Mount Rainier Wilderness & Climbing","park":"Mount Rainier National Park","description":"Overnight","rec_gov_url":"https://www.recreation.gov/permits/4675317"}]
+            """.utf8
+        )
+        let session = session { request in
+            let absolute = request.url?.absoluteString ?? ""
+            let path = request.url?.path ?? ""
+            if absolute.contains("nominatim") {
+                return (200, placeJSON)
+            }
+            if path.hasSuffix("/user/reservations/active") {
+                return (200, alertsJSON)
+            }
+            if path.hasSuffix("/user/stats/active") {
+                return (200, statsJSON)
+            }
+            if path.hasSuffix("/permits/catalog") {
+                return (200, catalogJSON)
+            }
+            return (404, Data("{\"message\":\"No reservations found for this email address\"}".utf8))
+        }
+        let base = try XCTUnwrap(URL(string: "https://api.kampscout.com/api"))
+        let client = KampScoutClient(baseURL: base, session: session)
+        let places = try await client.searchPlaces("Ashford")
+        let place = try XCTUnwrap(places.first)
+        XCTAssertEqual(place.stateCode, "WA")
+        XCTAssertEqual(place.latitude, 46.75, accuracy: 0.001)
+        let shortQuery = try await client.searchPlaces("ab")
+        XCTAssertEqual(shortQuery, [])
+
+        let saved = try await client.savedAlerts(email: "ada@example.com")
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved.first?.siteLabel, "D016")
+        XCTAssertEqual(saved.first?.startDate, "2027-06-05")
+        XCTAssertTrue(saved.first?.monitoringActive ?? false)
+
+        let stats = try await client.alertStats(email: "ada@example.com")
+        XCTAssertEqual(stats.totalReservations, 2)
+        XCTAssertEqual(stats.activeMonitoring, 1)
+        XCTAssertEqual(stats.successfulNotifications, 3)
+        XCTAssertEqual(stats.totalAttempts, 0)
+
+        let catalog = try await client.permitCatalog()
+        XCTAssertEqual(catalog.first?.id, "4675317")
+        XCTAssertEqual(catalog.first?.recreationURL?.absoluteString, "https://www.recreation.gov/permits/4675317")
+
+        FixtureURLProtocol.handler = { _ in
+            (404, Data("{\"message\":\"No reservations found for this email address\"}".utf8))
+        }
+        let empty = try await client.savedAlerts(email: "empty@example.com")
+        XCTAssertEqual(empty, [])
+
+        let watch = PermitWatchRequest(
+            name: "Ada",
+            email: "ada@example.com",
+            permitID: "4675317",
+            permitName: "Mount Rainier Wilderness & Climbing",
+            divisionIDs: ["12"],
+            startDate: "2027-07-01",
+            endDate: "2027-07-03",
+            groupSize: nil
+        )
+        struct WatchBody: Decodable {
+            let email: String
+            let divisions: [String]
+            let groupSize: Int?
+
+            enum CodingKeys: String, CodingKey {
+                case email = "email_address"
+                case divisions = "division_ids"
+                case groupSize = "group_size"
+            }
+        }
+        let watchBody = try JSONDecoder().decode(WatchBody.self, from: watch.jsonBody())
+        XCTAssertEqual(watchBody.email, "ada@example.com")
+        XCTAssertEqual(watchBody.divisions, ["12"])
+        XCTAssertNil(watchBody.groupSize)
+
+        let bulk = try AvailabilityAlert.bulkJSONBody([
+            AvailabilityAlert(
+                name: "Ada",
+                email: "ada@example.com",
+                campsiteID: "9",
+                campsiteName: "Cougar Rock",
+                facilityID: "232466",
+                campsiteNumber: "A01",
+                startDate: "2027-07-02",
+                endDate: "2027-07-03"
+            ),
+        ])
+        struct BulkBody: Decodable {
+            let reservations: [Reservation]
+            struct Reservation: Decodable {
+                let campsiteID: String
+                enum CodingKeys: String, CodingKey {
+                    case campsiteID = "campsite_id"
+                }
+            }
+        }
+        let bulkBody = try JSONDecoder().decode(BulkBody.self, from: bulk)
+        XCTAssertEqual(bulkBody.reservations.first?.campsiteID, "9")
+
+        let decodedWatch = try JSONDecoder().decode(
+            PermitWatch.self,
+            from: Data(
+                """
+                {"id":3,"permit_name":"Olympic","division_ids":[409, "410"],"start_date":"2027-08-01","end_date":"2027-08-02","monitoring_active":true}
+                """.utf8
+            )
+        )
+        XCTAssertEqual(decodedWatch.divisionIDs, ["409", "410"])
+        XCTAssertTrue(decodedWatch.monitoringActive)
+    }
+
     func testRejectsBaseURLWithoutAHost() {
         XCTAssertNil(KampScoutClient.makeBaseURL(from: "not a url"))
         XCTAssertNil(KampScoutClient.makeBaseURL(from: "ftp://api.kampscout.com/api"))
