@@ -27,17 +27,17 @@ struct CampsiteListView: View {
                 )
             } else {
                 List(campsites) { campsite in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(campsite.listTitle)
-                        Text(campsite.reservable ? "Reservable" : "Not reservable")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                    NavigationLink {
+                        CampsiteDetailView(campsite: campsite, facility: facility, client: client)
+                    } label: {
+                        CampsiteRow(campsite: campsite)
                     }
                 }
             }
         }
         .navigationTitle("Campsites")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.visible, for: .navigationBar)
         .task { await load() }
     }
 
@@ -56,5 +56,35 @@ struct CampsiteListView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+/// One tappable campsite, with a photo when Recreation.gov provided one.
+private struct CampsiteRow: View {
+    let campsite: Campsite
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let image = campsite.gallery.first {
+                AsyncImage(url: image.url) { phase in
+                    switch phase {
+                    case .success(let loaded):
+                        loaded.resizable().scaledToFill()
+                    default:
+                        Color.secondary.opacity(0.15)
+                    }
+                }
+                .frame(width: 56, height: 56)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(campsite.listTitle)
+                Text(campsite.detailSubtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
