@@ -1,0 +1,31 @@
+{
+  "METADATA": {
+    "RESULTS": { "CURRENT_COUNT": 2, "TOTAL_COUNT": 2 }
+  },
+  "RECDATA": [
+    {
+      "FacilityID": "232466",
+      "FacilityName": "COUGAR ROCK CAMPGROUND",
+      "FacilityTypeDescription": "Campground",
+      "FacilityPhone": "360-569-6626",
+      "FacilityEmail": "",
+      "FacilityLatitude": 46.7672222,
+      "FacilityLongitude": -121.7944444,
+      "FacilityDescription": "<h2>Overview</h2><p>Cougar Rock Campground, on the southwest side of Mt. Rainier.</p>",
+      "Reservable": true,
+      "MEDIA": [
+        {
+          "URL": "https://cdn.recreation.gov/public/images/cougar.webp",
+          "IsPrimary": true,
+          "Title": "Mt Rainier"
+        }
+      ]
+    },
+    {
+      "FacilityID": 232510,
+      "FacilityName": "COUGAR ROCK GROUP CAMPGROUND",
+      "FacilityTypeDescription": "Campground",
+      "Reservable": "Y"
+    }
+  ]
+}
