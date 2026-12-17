@@ -47,15 +47,8 @@ public struct KampScoutClient: Sendable {
 
     /// Loads campsites for one facility, hiding placeholder rows and sorting by name.
     public func campsites(facilityID: String) async throws -> [Campsite] {
-        let trimmedID = facilityID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmedID.isEmpty else {
-            throw KampScoutError.invalidURL
-        }
-        let encodedID = trimmedID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trimmedID
-        let root = baseURL.absoluteString.hasSuffix("/")
-            ? String(baseURL.absoluteString.dropLast())
-            : baseURL.absoluteString
-        guard let url = URL(string: "\(root)/facilities/\(encodedID)/campsites") else {
+        let encodedID = try encodedPathID(facilityID)
+        guard let url = endpoint("facilities/\(encodedID)/campsites") else {
             throw KampScoutError.invalidURL
         }
         let data = try await load(url)
@@ -65,11 +58,61 @@ public struct KampScoutClient: Sendable {
             .sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
+    /// Loads the availability calendar for one campsite.
+    public func campsiteAvailability(campsiteID: String) async throws -> CampsiteAvailability {
+        let encodedID = try encodedPathID(campsiteID)
+        guard let url = endpoint("campsites/availability/\(encodedID)") else {
+            throw KampScoutError.invalidURL
+        }
+        let data = try await load(url)
+        do {
+            return try JSONDecoder().decode(CampsiteAvailability.self, from: data)
+        } catch {
+            throw KampScoutError.decoding(String(describing: error))
+        }
+    }
+
+    /// Creates an email alert for a reserved, not-yet-released, or checkout-only date.
+    public func createAvailabilityAlert(_ alert: AvailabilityAlert) async throws -> String {
+        guard let url = endpoint("reservations") else {
+            throw KampScoutError.invalidURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try alert.jsonBody()
+        let data = try await load(request)
+        let decoded = try? JSONDecoder().decode(AlertResult.self, from: data)
+        if let message = decoded?.message, !message.isEmpty {
+            return message
+        }
+        return "Alert created. A confirmation email is on the way."
+    }
+
+    private func encodedPathID(_ raw: String) throws -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw KampScoutError.invalidURL
+        }
+        return trimmed.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? trimmed
+    }
+
+    private func endpoint(_ path: String) -> URL? {
+        let root = baseURL.absoluteString.hasSuffix("/")
+            ? String(baseURL.absoluteString.dropLast())
+            : baseURL.absoluteString
+        return URL(string: "\(root)/\(path)")
+    }
+
     private func load(_ url: URL) async throws -> Data {
+        try await load(URLRequest(url: url))
+    }
+
+    private func load(_ request: URLRequest) async throws -> Data {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(from: url)
+            (data, response) = try await session.data(for: request)
         } catch {
             throw KampScoutError.transport(error.localizedDescription)
         }
@@ -77,10 +120,22 @@ public struct KampScoutClient: Sendable {
             throw KampScoutError.invalidResponse
         }
         guard (200 ..< 300).contains(http.statusCode) else {
-            let message = (try? JSONDecoder().decode(APIMessage.self, from: data))?.message
-            throw KampScoutError.httpStatus(http.statusCode, message: message)
+            throw KampScoutError.httpStatus(http.statusCode, message: errorMessage(in: data))
         }
         return data
+    }
+
+    private func errorMessage(in data: Data) -> String? {
+        guard let body = try? JSONDecoder().decode(APIMessage.self, from: data) else {
+            return nil
+        }
+        if let message = body.message, !message.isEmpty {
+            return message
+        }
+        if let error = body.error, !error.isEmpty {
+            return error
+        }
+        return body.errors?.compactMap(\.msg).first { !$0.isEmpty }
     }
 
     private func decodeCampsites(_ data: Data) throws -> [Campsite] {
@@ -134,5 +189,15 @@ struct RecordEnvelope<Item: Decodable>: Decodable {
 }
 
 private struct APIMessage: Decodable {
+    let message: String?
+    let error: String?
+    let errors: [ValidationMessage]?
+
+    struct ValidationMessage: Decodable {
+        let msg: String?
+    }
+}
+
+private struct AlertResult: Decodable {
     let message: String?
 }

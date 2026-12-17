@@ -5,9 +5,15 @@ public enum HTMLText {
     /// Removes tags and common entities, keeping paragraph breaks.
     public static func plainText(from html: String) -> String {
         var withBreaks = html
+        // Longer tokens first so "<br />" is not partially rewritten by "<br".
+        // Opening tags get a break too: Recreation.gov writes "<h3>Natural Features"
+        // directly after the previous sentence.
         let blockEndings = [
-            "</p>", "</h1>", "</h2>", "</h3>", "</h4>", "</li>", "</div>",
-            "<br>", "<br/>", "<br />",
+            "<br />", "<br/>", "<br>",
+            "</h1>", "</h2>", "</h3>", "</h4>",
+            "</p>", "</li>", "</div>",
+            "<h1", "<h2", "<h3", "<h4",
+            "<p", "<li", "<div",
         ]
         for ending in blockEndings {
             withBreaks = withBreaks.replacingOccurrences(
