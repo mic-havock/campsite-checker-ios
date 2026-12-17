@@ -156,6 +156,8 @@ public struct Campsite: Identifiable, Equatable, Hashable, Sendable {
     public let attributes: [CampsiteAttribute]
     public let permittedEquipment: [PermittedEquipment]
     public let images: [CampsiteImage]
+    public let latitude: Double?
+    public let longitude: Double?
 
     /// Recreation.gov placeholder rows the website also hides.
     public var isDisplayable: Bool {
@@ -171,7 +173,9 @@ public struct Campsite: Identifiable, Equatable, Hashable, Sendable {
         type: String = "",
         attributes: [CampsiteAttribute] = [],
         permittedEquipment: [PermittedEquipment] = [],
-        images: [CampsiteImage] = []
+        images: [CampsiteImage] = [],
+        latitude: Double? = nil,
+        longitude: Double? = nil
     ) {
         self.id = id
         self.name = name
@@ -182,6 +186,16 @@ public struct Campsite: Identifiable, Equatable, Hashable, Sendable {
         self.attributes = attributes
         self.permittedEquipment = permittedEquipment
         self.images = images
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    /// Map pin when Recreation.gov sent both coordinates.
+    public var coordinate: (latitude: Double, longitude: Double)? {
+        guard let latitude, let longitude else {
+            return nil
+        }
+        return (latitude, longitude)
     }
 
     /// "Site 12 - Loop A" when a loop name is present.
@@ -224,6 +238,8 @@ extension Campsite: Decodable {
         case attributes = "ATTRIBUTES"
         case permittedEquipment = "PERMITTEDEQUIPMENT"
         case images = "ENTITYMEDIA"
+        case latitude = "CampsiteLatitude"
+        case longitude = "CampsiteLongitude"
     }
 
     public init(from decoder: Decoder) throws {
@@ -245,6 +261,21 @@ extension Campsite: Decodable {
             .compactMap(\.equipment) ?? []
         images = try container.decodeIfPresent([ImageItem].self, forKey: .images)?
             .compactMap(\.image) ?? []
+        latitude = Self.flexibleDouble(container, key: .latitude)
+        longitude = Self.flexibleDouble(container, key: .longitude)
+    }
+
+    private static func flexibleDouble(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        key: CodingKeys
+    ) -> Double? {
+        if let number = try? container.decodeIfPresent(Double.self, forKey: key) {
+            return number
+        }
+        if let text = try? container.decodeIfPresent(String.self, forKey: key) {
+            return Double(text)
+        }
+        return nil
     }
 
     private struct AttributeItem: Decodable {

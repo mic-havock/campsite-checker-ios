@@ -12,6 +12,31 @@ public struct USState: Identifiable, Equatable, Sendable {
         self.name = name
     }
 
+    /// State code for a full name such as "Washington", including District of Columbia.
+    public static func code(forStateName name: String) -> String? {
+        let lower = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lower.isEmpty else {
+            return nil
+        }
+        if lower == "district of columbia" || lower == "washington dc" || lower == "washington, d.c." {
+            return "DC"
+        }
+        return all.first { $0.name.lowercased() == lower }?.code
+    }
+
+    /// Reads `US-WA` from a Nominatim `ISO3166-2-lvl4` value.
+    public static func code(forISORegion region: String) -> String? {
+        let upper = region.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard upper.hasPrefix("US-"), upper.count >= 5 else {
+            return nil
+        }
+        let code = String(upper.dropFirst(3))
+        guard all.contains(where: { $0.code == code }) else {
+            return nil
+        }
+        return code
+    }
+
     /// States offered by the campsite-checker web search form, in the same order.
     public static let all: [USState] = [
         USState(code: "AL", name: "Alabama"),

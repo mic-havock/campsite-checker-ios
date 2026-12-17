@@ -274,6 +274,14 @@ public struct AvailabilityAlert: Equatable, Sendable {
         try JSONEncoder().encode(Body(alert: self))
     }
 
+    /// JSON body for `POST /api/reservations/bulk`.
+    public static func bulkJSONBody(_ alerts: [AvailabilityAlert]) throws -> Data {
+        struct Envelope: Encodable {
+            let reservations: [Body]
+        }
+        return try JSONEncoder().encode(Envelope(reservations: alerts.map { Body(alert: $0) }))
+    }
+
     private struct Body: Encodable {
         let name: String
         let emailAddress: String
