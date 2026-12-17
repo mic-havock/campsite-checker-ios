@@ -13,6 +13,20 @@ final class AppModel {
         }
     }
 
+    /// Name reused by alert forms.
+    var alertName: String {
+        didSet {
+            UserDefaults.standard.set(alertName, forKey: Self.nameKey)
+        }
+    }
+
+    /// Email reused by search alerts, permit watches, and Manage Alerts.
+    var alertEmail: String {
+        didSet {
+            UserDefaults.standard.set(alertEmail, forKey: Self.emailKey)
+        }
+    }
+
     var client: KampScoutClient? {
         guard let url = KampScoutClient.makeBaseURL(from: baseURLString) else {
             return nil
@@ -28,11 +42,15 @@ final class AppModel {
     }
 
     static let storageKey = "kampScout.apiBaseURL"
+    static let nameKey = "kampScout.alertName"
+    static let emailKey = "kampScout.alertEmail"
     static let defaultBaseURLString = "https://api.kampscout.com/api"
 
     init(defaults: UserDefaults = .standard) {
         let stored = defaults.string(forKey: Self.storageKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         baseURLString = stored.isEmpty ? Self.defaultBaseURLString : stored
+        alertName = defaults.string(forKey: Self.nameKey) ?? ""
+        alertEmail = defaults.string(forKey: Self.emailKey) ?? ""
     }
 }

@@ -6,7 +6,7 @@ struct KampScoutApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SearchView(appModel: appModel)
+            RootView(appModel: appModel)
         }
     }
 }
