@@ -13,7 +13,7 @@ This first version covers campground search, campground details, and the campsit
 
 Requirements: Xcode 27.3 on macOS, targeting iOS 26.
 
-1. Open `KampScout.xcodeproj`.
+1. Open `KampScout.xcodeproj`. Close and reopen it if Xcode was already showing a missing KampScoutKit package.
 2. Select the Kamp Scout target and choose your signing team.
 3. Run on a simulator or a device.
 
@@ -23,10 +23,10 @@ The app talks to `https://api.kampscout.com/api` by default. Use the API button 
 
 ## Shared library
 
-`KampScoutKit` is a Swift package in this repo. The Xcode app links it. You can test the API client without Xcode:
+`KampScoutKit` is a Swift package in the `KampScoutKit` folder. The Xcode app links that folder as a local package. You can test the API client without Xcode:
 
 ```bash
-swift test
+swift test --package-path KampScoutKit
 ```
 
 The package needs Swift 6.

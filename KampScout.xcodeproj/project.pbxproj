@@ -115,7 +115,7 @@
 			mainGroup = E7A1B0020000000000000002;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				E7A1B00D000000000000000D /* XCLocalSwiftPackageReference "." */,
+				E7A1B00D000000000000000D /* XCLocalSwiftPackageReference "KampScoutKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = E7A1B0030000000000000003 /* Products */;
@@ -293,16 +293,16 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		E7A1B00D000000000000000D /* XCLocalSwiftPackageReference "." */ = {
+		E7A1B00D000000000000000D /* XCLocalSwiftPackageReference "KampScoutKit" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = .;
+			relativePath = KampScoutKit;
 		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		E7A1B00A000000000000000A /* KampScoutKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = E7A1B00D000000000000000D /* XCLocalSwiftPackageReference "." */;
+			package = E7A1B00D000000000000000D /* XCLocalSwiftPackageReference "KampScoutKit" */;
 			productName = KampScoutKit;
 		};
 /* End XCSwiftPackageProductDependency section */
