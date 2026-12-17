@@ -1,8 +1,10 @@
 # Kamp Scout for iOS
 
-Native iOS app for [Kamp Scout](https://kampscout.com). It searches Recreation.gov campgrounds through the same API as the website.
+Native iOS app for [Kamp Scout](https://kampscout.com). It uses the same API as the website.
 
-This version covers campground search, campground details, and campsites. Open a campsite for its photos, attributes, availability calendar, and email alerts. Wilderness permits are the next screen to build.
+Search covers a campground name, state, place, and a 5, 10, or 25 mile radius, then pages through results as a list or a map. A campground opens into its description, campsites, reservable and loop filters, a campsite map, and a monthly availability grid. Tap a reserved, not-yet-released, or checkout date to create an email alert, or select several sites and create them together.
+
+The Permits tab creates a wilderness permit watch from the Kamp Scout catalog. The Alerts tab looks up campsite alerts and permit watches by email, shows the same totals as Manage Alerts, and can turn monitoring on or off or delete a watch.
 
 ## Related projects
 
