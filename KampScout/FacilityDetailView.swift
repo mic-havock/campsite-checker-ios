@@ -4,6 +4,7 @@ import SwiftUI
 struct FacilityDetailView: View {
     let facility: Facility
     let client: KampScoutClient?
+    @Bindable var appModel: AppModel
 
     var body: some View {
         ReadableScreen {
@@ -60,7 +61,7 @@ struct FacilityDetailView: View {
             }
 
             NavigationLink {
-                CampsiteListView(facility: facility, client: client)
+                CampsiteListView(facility: facility, client: client, appModel: appModel)
             } label: {
                 Text("View campsites")
                     .frame(maxWidth: .infinity)
